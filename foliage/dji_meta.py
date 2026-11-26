@@ -46,6 +46,11 @@ def read_dji_meta(path: str) -> dict:
         "f35": _num(sub.get(0xA405)),  # FocalLengthIn35mmFilm
         "rtk": xmp.get("RtkFlag"),
     }
+    # At nadir the gimbal is in gimbal lock: DJI may report the same orientation as
+    # (yaw, roll=0) or (yaw+180, roll=180), alternating shot to shot. Fold roll back in.
+    roll = _num(xmp.get("GimbalRollDegree"))
+    if meta["yaw"] is not None and roll is not None and abs(abs(roll) - 180) < 10:
+        meta["yaw"] = (meta["yaw"] + 360) % 360 - 180
     if meta["lat"] is None and gps:
         meta["lat"] = _dms(gps[2], gps.get(1))
         meta["lon"] = _dms(gps[4], gps.get(3))
