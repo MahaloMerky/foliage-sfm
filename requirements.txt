@@ -2,3 +2,5 @@ numpy>=1.26
 opencv-python-headless>=4.9
 pillow>=10
 pycolmap>=4.0          # run_sfm.py (COLMAP reconstruction)
+pyproj>=3.6            # make_ortho.py (UTM georeferencing)
+trimesh>=4.0           # make_textured_viewer.py (mesh loading)

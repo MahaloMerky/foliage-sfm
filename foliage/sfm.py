@@ -7,10 +7,35 @@ multi-view tracks), then let COLMAP do geometric verification and incremental ma
 """
 import math
 import os
+import sys
+import time
 
 import numpy as np
 
 from . import dji_meta
+
+
+def _fmt_s(s):
+    s = int(s)
+    return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}"
+
+
+def progress_line(done, total, t0, width=30):
+    """'[####------] 120/597 20% | 6.1 s/pair | elapsed 0:12:10 | ETA 0:48:30'."""
+    el = time.perf_counter() - t0
+    rate = el / done
+    fill = int(width * done / total)
+    return (f"  [{'#' * fill}{'-' * (width - fill)}] {done}/{total} {100 * done // total:>3}%"
+            f" | {rate:.1f} s/pair | elapsed {_fmt_s(el)} | ETA {_fmt_s(rate * (total - done))}")
+
+
+def console_log(msg):
+    """Redraw one line in an interactive terminal; plain lines when output is redirected."""
+    if sys.stdout.isatty():
+        sys.stdout.write("\r" + msg[:150].ljust(150))
+        sys.stdout.flush()
+    else:
+        print(msg, flush=True)
 
 
 def rot_points(pts, k, w, h):
@@ -74,31 +99,58 @@ class KeypointBank:
         return np.asarray(self.points[img], np.float32).reshape(-1, 2)
 
 
-def match_pairs(imgs, metas, pairs, matcher, grid=2.0, log=print):
-    """Run `matcher.match` on each pair (B rotated upright first). Returns bank, matches."""
-    bank = KeypointBank(len(imgs), grid)
-    matches = {}
+def match_pairs_raw(imgs, metas, pairs, matcher, log=console_log, checkpoint=None,
+                    checkpoint_every=100):
+    """Run `matcher.match` on each pair (B rotated upright first).
+
+    Returns {(i, j): (pts_i, pts_j)} in each image's original full-res pixel frame.
+    `checkpoint(raw)` is called every `checkpoint_every` pairs and at the end.
+    """
+    raw = {}
+    t0 = time.perf_counter()
     for n, (i, j) in enumerate(pairs):
         k = rot90_steps(metas[i], metas[j])
         hb, wb = imgs[j].shape[:2]
         pa, pb_rot = matcher.match(imgs[i], np.ascontiguousarray(np.rot90(imgs[j], k)))
         rh, rw = (hb, wb) if k % 2 == 0 else (wb, hb)
-        pb = rot_points(pb_rot, -k, rw, rh)  # back to B's original pixel frame
-        ia, ib = bank.ids(i, pa), bank.ids(j, pb)
-        m = np.unique(np.stack([ia, ib], 1), axis=0)
+        raw[(i, j)] = (pa, rot_points(pb_rot, -k, rw, rh))  # back to B's original frame
+        log(progress_line(n + 1, len(pairs), t0) + f"  {i}-{j} rot={k * 90:>3} raw={len(pa)}")
+        if checkpoint and (n + 1) % checkpoint_every == 0:
+            checkpoint(raw)
+    if checkpoint:
+        checkpoint(raw)
+    if log is console_log and sys.stdout.isatty():
+        print()  # finish the redrawn progress line
+    return raw
+
+
+def build_bank(raw, n_images, grid):
+    """Snap raw pair matches to a per-image keypoint grid so tracks link across pairs.
+
+    Detector-free matchers (LoFTR) place keypoints differently in every pair, so the grid
+    must be about as coarse as the matcher's real precision or tracks never form.
+    """
+    bank = KeypointBank(n_images, grid)
+    matches = {}
+    for (i, j), (pa, pb) in raw.items():
+        m = np.unique(np.stack([bank.ids(i, pa), bank.ids(j, pb)], 1), axis=0)
         # a keypoint may only be matched once per pair: keep first occurrence on each side
         _, first_a = np.unique(m[:, 0], return_index=True)
         m = m[np.sort(first_a)]
         _, first_b = np.unique(m[:, 1], return_index=True)
-        m = m[np.sort(first_b)]
-        matches[(i, j)] = m
-        log(f"  [{n + 1}/{len(pairs)}] {i}-{j} rot={k * 90:>3} matches={len(m)}")
+        matches[(i, j)] = m[np.sort(first_b)]
     return bank, matches
+
+
+def match_pairs(imgs, metas, pairs, matcher, grid=2.0, log=console_log):
+    """Match every pair and merge keypoints on a grid. Returns bank, matches."""
+    return build_bank(match_pairs_raw(imgs, metas, pairs, matcher, log), len(imgs), grid)
 
 
 def write_database(db_path, image_dir, names, bank, matches, pycolmap):
     if os.path.exists(db_path):
         os.remove(db_path)
+    pycolmap.Database.open(db_path).close()  # pycolmap >= 4 requires an existing database
     reader = pycolmap.ImageReaderOptions()
     pycolmap.import_images(db_path, image_dir, pycolmap.CameraMode.SINGLE, names, reader)
     db = pycolmap.Database.open(db_path)
