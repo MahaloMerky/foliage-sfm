@@ -60,6 +60,11 @@ python make_ortho.py results_full/mvs results_full/mvs/scene_dense.ply \
     results_full/ortho/orthophoto --gsd 0.03 --gps-images foliage/Data
 
 # 4. viewers (double-click the .html files)
+# all stages in one page: cameras, sparse, dense, surface, textured, flat map (keys 1-6)
+python make_stages_viewer.py --sparse results_full/loftr/sparse/0 \
+    --dense results_full/mvs/scene_dense.ply --mesh results_full/mvs/web/web.obj \
+    --ortho results_full/ortho/orthophoto.jpg --out results_full/viewer_stages.html
+# or one stage per page
 python make_viewer.py results_full/loftr/sparse/0 results_full/viewer_sparse.html
 python make_viewer.py results_full/loftr/sparse/0 results_full/viewer_dense.html \
     results_full/mvs/scene_dense.ply
@@ -121,6 +126,7 @@ Other methods: `blobs` (vegetation-index crown/gap shapes), `mser`, and `consens
 | `make_ortho.py` | true orthophoto + world file |
 | `make_viewer.py` | point-cloud viewer (sparse or dense) |
 | `make_textured_viewer.py` | mesh + draped orthophoto viewer |
+| `make_stages_viewer.py` | one viewer that steps through every stage |
 | `run_experiment.py` | matcher benchmark (synthetic or real pairs) |
 | `foliage/dji_meta.py` | DJI XMP/EXIF pose, incl. the nadir yaw/roll gimbal-lock fix |
 | `foliage/sfm.py` | GPS pairing, upright rotation, keypoint merging, COLMAP database |

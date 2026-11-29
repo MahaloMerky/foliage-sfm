@@ -87,10 +87,13 @@ mask = cv2.resize(cover.astype(np.uint8), (OW, OH), interpolation=cv2.INTER_NEAR
 CG = 0.5
 gw, gh = int((x1 - x0) / CG) + 1, int((y1 - y0) / CG) + 1
 gx, gy = np.meshgrid(x0 + (np.arange(gw) + 0.5) * CG, y1 - (np.arange(gh) + 0.5) * CG)
-dist = np.sqrt((gx[..., None] - centres[:, 0]) ** 2 + (gy[..., None] - centres[:, 1]) ** 2)
-order = np.argsort(dist, axis=-1)[..., :2]
-d_1, d_2 = np.take_along_axis(dist, order, -1).transpose(2, 0, 1)
+dist = np.sqrt((gx[..., None] - centres[:, 0]) ** 2 + (gy[..., None] - centres[:, 1]) ** 2).astype(np.float32)
+order = np.argpartition(dist, 1, axis=-1)[..., :2]  # the two nearest cameras, either order
+d2 = np.take_along_axis(dist, order, -1)
 del dist
+swap = d2[..., 0] > d2[..., 1]
+order[swap], d2[swap] = order[swap][:, ::-1], d2[swap][:, ::-1]
+d_1, d_2 = d2.transpose(2, 0, 1)
 # weight of the nearest photo: 1 far from the seam, 0.5 on it (linear across BLEND metres)
 w_1 = np.clip(0.5 + (d_2 - d_1) / (2 * BLEND), 0.5, 1.0).astype(np.float32)
 up = lambda a, interp: cv2.resize(a.astype(np.float32), (OW, OH), interpolation=interp)
