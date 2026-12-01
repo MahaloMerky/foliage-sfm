@@ -10,7 +10,7 @@
 # Set OPENMVS_BIN if OpenMVS is not in the default location below.
 set -euo pipefail
 SPARSE="$1"; PHOTOS="$2"; OUT="$3"; L="${4:-2}"
-B="${OPENMVS_BIN:-/c/Users/$USER/AppData/Local/openMVS/v2.4.0/vc17/x64/Release}"
+B="${OPENMVS_BIN:-/c/Users/${USER:-$USERNAME}/AppData/Local/openMVS/v2.4.0/vc17/x64/Release}"
 PY="${PYTHON:-python}"
 [ -x "$B/DensifyPointCloud.exe" ] || [ -x "$B/DensifyPointCloud" ] || { echo "OpenMVS not found in $B (set OPENMVS_BIN)"; exit 1; }
 
@@ -20,7 +20,9 @@ step undistort "$PY" -c "import pycolmap, sys; pycolmap.undistort_images(sys.arg
 cd "$OUT"
 step import    "$B/InterfaceCOLMAP"   -i . -o scene.mvs --image-folder images
 step densify   "$B/DensifyPointCloud" scene.mvs -o scene_dense.mvs --resolution-level "$L"
-step mesh      "$B/ReconstructMesh"   scene_dense.mvs -o scene_mesh.mvs
+# -d thins the dense points before meshing; the default (1.5 px) runs out of memory on 32 GB
+# for the full 614-photo flight (19 M points). Override with MESH_MIN_DIST.
+step mesh      "$B/ReconstructMesh"   scene_dense.mvs -o scene_mesh.mvs -d "${MESH_MIN_DIST:-4}"
 # TextureMesh is only used here to decimate and export the mesh: its own texture atlas is
 # scrambled on this kind of data, so make_textured_viewer.py drapes the orthophoto instead.
 mkdir -p web

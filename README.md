@@ -1,9 +1,9 @@
 # Foliage SfM
 
-Builds 3D models and orthophotos from DJI drone photos of dense tree canopy, where tools
-like DJI Terra and plain COLMAP SIFT fail to tie the photos together. The fix is learned
-matching (LoFTR) on GPS-neighbour pairs, fed into COLMAP with RTK GPS priors, then
-OpenMVS for the dense model.
+Builds 3D models and orthophotos from DJI drone photos of dense tree canopy, using only
+open-source tools. Plain COLMAP SIFT matching fails to tie canopy photos together, so the
+pipeline uses learned matching (LoFTR) on GPS-neighbour pairs, fed into COLMAP with RTK
+GPS priors, then OpenMVS for the dense model.
 
 ![Mesh with the orthophoto draped on it](docs/figures/textured_mesh.jpg)
 
@@ -75,16 +75,20 @@ python make_textured_viewer.py results_full/mvs/web/web.obj \
 `run_sfm.py` checkpoints matches, so an interrupted run picks up where it stopped.
 `--methods sift,loftr,lightglue` compares COLMAP's own SIFT against the learned matchers.
 
-## Results (DJI Mavic 3T, RTK, nadir, 152 photos)
+## Results (DJI Mavic 3T, RTK, nadir)
 
 | | photos registered | 3D points | reprojection error | camera vs RTK GPS (RMSE) |
 |---|---|---|---|---|
 | COLMAP SIFT, exhaustive (42-photo subset) | 15 of 42, split into 2 models | 513 | 1.15 px | 1.04 m |
 | LoFTR, no GPS prior (42) | 42 of 42 | 24,000 | 1.28 px | 10.6 m (domed) |
 | LoFTR + GPS prior (42) | 42 of 42 | 24,100 | 1.32 px | 0.52 m |
-| **LoFTR + GPS prior (all 152)** | **152 of 152** | **323,600** | **1.36 px** | **0.77 m** |
+| LoFTR + GPS prior (first 152) | 152 of 152 | 323,600 | 1.36 px | 0.77 m |
+| **LoFTR + GPS prior (full flight, 614)** | **614 of 614** | **2,010,671** | **1.37 px** | **0.74 m** |
 
-Then OpenMVS gives 4.2 M dense points, and the orthophoto covers 104 × 453 m at 3 cm.
+For the 152-photo section OpenMVS gives 4.2 M dense points and a 104 × 453 m orthophoto at 3 cm.
+For the full 614-photo flight it gives 18.9 M dense points and a 241 × 434 m orthophoto at 3 cm.
+The full flight took about 9 h on the i9-9900K CPU: 5.5 h matching, 1.8 h mapping, and about
+1.5 h for the dense cloud, mesh and orthophoto.
 
 - SIFT cannot connect the canopy: it registers a third of the photos, in separate pieces.
 - Without GPS, nadir-only strips bend into a dome (±20 m). A GPS prior removes it. Because
